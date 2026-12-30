@@ -74,32 +74,28 @@ https://hot.example.com/hot/sheet.jpg
 - `refresh` 不要调到 5 秒以下去猛刷 B 站；热门榜本身也不会每秒变化，10–15 秒足够，且更不容易触发风控。
 - 当前环境没有 Unity/VRC SDK，`BiliHotPanel.cs` 没有在这里经过 UdonSharp 编译器验证；后端已在 Python 3.12 上实测通过 20 条热门、12 格封面墙和后台刷新。
 
-## 方案 B：不用自己运维服务器（GitHub Pages 静态快照）
+## 方案 B · GitHub Pages 综合热门
 
-如果不想租 VPS、不想一直开一台机器，可以用 GitHub Actions 定时跑同一个抓取器，把结果提交到 GitHub Pages：
+[月洄茶屋在线榜单](https://chaonenglin.github.io/moontea-bili-hot/) 由现有的 [更新工作流](.github/workflows/update-hot.yml) 生成。每次更新按上游顺序抓取多页，按 BV 号去重并重新编号。同一份结果生成两组文件。
 
-- `public/api/hot.json`
-- `public/hot/sheet.jpg`
-- 工作流：[update-hot.yml](.github/workflows/update-hot.yml)
-- 生成脚本：[build_static_hot.py](scripts/build_static_hot.py)
+| 使用方 | 榜单 | 封面 | 布局 |
+| --- | --- | --- | --- |
+| 10 页版，每页 6 条 | [api/hot60.json](https://chaonenglin.github.io/moontea-bili-hot/api/hot60.json) | [hot/sheet60.jpg](https://chaonenglin.github.io/moontea-bili-hot/hot/sheet60.jpg) | 6 列 × 10 行，每格 320 × 180 |
+| 第 28 版兼容地址 | [api/hot.json](https://chaonenglin.github.io/moontea-bili-hot/api/hot.json) | [hot/sheet.jpg](https://chaonenglin.github.io/moontea-bili-hot/hot/sheet.jpg) | 4 列 × 3 行，每格 384 × 216 |
 
-步骤：
+世界使用 Pages 上的在线文件。新面板按行翻页，从左到右、从上到下，Unity UV 原点在左下角。一次取齐标题和封面，切换页码无需再次下载。视频播放地址仍由播放器单独处理。
 
-1. 新建一个公开 GitHub 仓库，把本目录推上去（默认分支 `main`）。
-2. 仓库 Settings → Pages → Build and deployment → Source 选 **GitHub Actions**。
-3. Actions 里手动运行一次 `Update Bilibili hot snapshot`，或等定时任务。
-4. 世界里的两个固定地址改为：
+### 本地验证
 
-```text
-https://<用户名>.github.io/<仓库名>/api/hot.json
-https://<用户名>.github.io/<仓库名>/hot/sheet.jpg
+```sh
+python -m pip install -r requirements.txt
+python -B tests/test_static_hot.py
+python -B scripts/build_static_hot.py --out site --limit 60
+python -B tests/test_static_hot.py site
 ```
 
-这两个地址属于 `*.github.io`，在 VRChat 的 String Loading 与 Image Loading 信任列表内，因此这个热门面板**不需要观看者开启 Allow Untrusted URLs**（以后接 B 站视频播放时仍另说）。
+### 发布
 
-限制：
+Pages 的来源选择 GitHub Actions。更新工作流保留原有的手动触发和每 10 分钟调度，实际时间取决于任务排队及上游响应。两组文件验证通过后一起部署。取数失败时上次成功部署的站点保持可用，客户端刷新可能仍显示旧榜单。检查更新时间请读取线上 JSON 的 `updated_at`。仓库内的静态样例只用于参考。
 
-- 这不是真正实时。GitHub Actions 的 `schedule` 是尽力而为，通常延迟 5–20 分钟；GitHub Pages CDN 还可能再缓存约 10 分钟。
-- 热门榜变化没那么快，10 分钟级刷新通常够用；如果你必须 15 秒级刷新，就必须有某个常驻执行环境（VPS、家里电脑、Cloudflare Worker 定时任务都算），纯 Udon 做不到。
-- GitHub 托管在海外，如果 Action 里请求 B 站被风控，可以改成本地电脑每 10 分钟运行 `python scripts/build_static_hot.py` 后 push 到 Pages/Gist。
-- 使用 GitHub Pages 依然需要你有一个 GitHub 账号，并把世界工具编译上传一次；上传完成后，进入世界就不需要再开服务器。
+[完整生成脚本](scripts/build_static_hot.py) · [验证脚本](tests/test_static_hot.py) · [VRChat 图片下载限制](https://creators.vrchat.com/worlds/udon/image-loading/)

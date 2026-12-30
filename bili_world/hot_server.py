@@ -175,7 +175,7 @@ class BiliHotGateway:
             "Cookie": self._cookie_header(),
         }
 
-    async def _fetch_popular_page(self) -> list[dict[str, Any]]:
+    async def _fetch_popular_page(self, page: int = 1) -> list[dict[str, Any]]:
         assert self._session is not None
         if not self._cookies.get("buvid3"):
             await self.refresh_session()
@@ -185,7 +185,7 @@ class BiliHotGateway:
             try:
                 async with self._session.get(
                     POPULAR_API,
-                    params={"pn": "1", "ps": "20"},
+                    params={"pn": str(page), "ps": "20"},
                     headers=self._api_headers(),
                 ) as response:
                     status = response.status
@@ -318,6 +318,15 @@ class BiliHotGateway:
             "count": len(public_items),
             "items": public_items,
         }
+
+    async def snapshot_page(self, page: int) -> list[dict[str, Any]]:
+        """Return normalized rows for a static export, including cover sources."""
+        if page == 1:
+            # start() already loaded the first page. Never fetch it twice.
+            if self._cache is None:
+                raise RuntimeError(self._last_error or "Popular feed unavailable")
+            return self._cache["items"]
+        return self._normalize(await self._fetch_popular_page(page))
 
     # ---------- poster contact sheet ----------
 
